@@ -40,6 +40,11 @@ export function createAudio() {
       windFilter.frequency.setTargetAtTime(340 + speed01 * 720, ctx.currentTime, 0.2);
     },
     ring(combo) { tone(660 + combo * 60, 0.5, "sine", 0.16); tone(990 + combo * 60, 0.7, "sine", 0.09); },
+    // Judging tiers sound different: perfect rings a bright bell,
+    // graze scrapes, miss falls away — ears learn the tiers too.
+    perfect(combo) { [880, 1320, 1760].forEach((f, i) => setTimeout(() => tone(f + combo * 40, 0.6, "sine", 0.15), i * 70)); },
+    graze() { tone(520, 0.22, "triangle", 0.1, 380); },
+    miss() { tone(330, 0.45, "sine", 0.11, 165); },
     lantern() { tone(1175, 0.35, "triangle", 0.1, 1568); },
     rescue() { [880, 1175, 1568].forEach((f, i) => setTimeout(() => tone(f, 0.55, "sine", 0.13), i * 110)); },
     warn() { tone(147, 0.7, "sawtooth", 0.07, 98); },

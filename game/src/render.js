@@ -12,6 +12,7 @@ const trail = [];
 function projector(s) {
   const sinH = Math.sin(s.heading), cosH = Math.cos(s.heading);
   const horizon = H * 0.455 + s.pitch * 300;
+  const focal = FOCAL * clamp(1.03 - Math.max(0, s.speed - 42) / 340 - (s.surge ? 0.045 : 0), 0.86, 1.03);
   return {
     horizon,
     point(x, y, z) {
@@ -19,7 +20,7 @@ function projector(s) {
       const fwd = dx * sinH + dz * cosH;
       const right = dx * cosH - dz * sinH;
       if (fwd < 6) return null;
-      return { x: W / 2 + (right / fwd) * FOCAL, y: horizon + ((s.y - y) / fwd) * FOCAL, fwd, scale: FOCAL / fwd };
+      return { x: W / 2 + (right / fwd) * focal, y: horizon + ((s.y - y) / fwd) * focal, fwd, scale: focal / fwd };
     },
   };
 }
@@ -41,7 +42,8 @@ export function drawGame(ctx, s, dt) {
   drawTrail(ctx, s, dt);
   drawBird(ctx, s);
   drawFormation(ctx, s);
-  if (s.surge) drawSpeedLines(ctx, s);
+  if (s.surge || s.speed > 72 || s.pitch < -0.22) drawSpeedLines(ctx, s);
+  drawRingFx(ctx, s);
   ctx.restore();
   drawVignette(ctx, s);
   drawIntro(ctx, s);
@@ -55,6 +57,12 @@ function drawSky(ctx, s) {
   g.addColorStop(0, "#2e5f6e"); g.addColorStop(0.42, "#7fb2ac");
   g.addColorStop(0.74, "#f2c98a"); g.addColorStop(1, "#f8e3b4");
   ctx.fillStyle = g; ctx.fillRect(-30, -30, W + 60, H * 0.66);
+  if (s.stage > 0) {
+    const tint = ctx.createLinearGradient(0, 0, 0, H * 0.66);
+    tint.addColorStop(0, `rgba(52,34,84,${s.stage * 0.16})`);
+    tint.addColorStop(1, `rgba(120,52,72,${s.stage * 0.07})`);
+    ctx.fillStyle = tint; ctx.fillRect(-30, -30, W + 60, H * 0.66);
+  }
   // low sun, slightly left of the nose, with a paper halo
   const sunX = W * 0.63 - Math.sin(s.heading) * 260, sunY = H * 0.335 + s.pitch * 180;
   const halo = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 240);
@@ -278,6 +286,28 @@ function drawRing(ctx, { o, p }, s, isTarget) {
     ctx.quadraticCurveTo(tx + Math.sin(s.time * 3 + side * 4) * r * 0.12, ty + r * 0.34, tx, ty + r * 0.52);
     ctx.stroke();
   }
+  if (isTarget && r > 18) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(255,243,207,.9)"; ctx.lineWidth = clamp(r * 0.035, 1.2, 4);
+    ctx.setLineDash([r * 0.16, r * 0.11]);
+    ctx.beginPath(); ctx.arc(p.x, p.y, r * 0.38 * pulse, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#fff3cf";
+    ctx.beginPath(); ctx.arc(p.x, p.y, clamp(r * 0.05, 1.6, 6), 0, Math.PI * 2); ctx.fill();
+    if (p.fwd < 560) { // approach chevrons close in as the ring nears
+      const gap = r * (1.25 + clamp(p.fwd / 560, 0, 1) * 0.9);
+      ctx.strokeStyle = `rgba(255,207,92,${0.95 - p.fwd / 900})`;
+      ctx.lineWidth = clamp(r * 0.07, 2, 8); ctx.lineCap = "round";
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(p.x + side * gap, p.y - r * 0.34);
+        ctx.lineTo(p.x + side * (gap - r * 0.3), p.y);
+        ctx.lineTo(p.x + side * gap, p.y + r * 0.34);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
   if (isTarget && r > 26) {
     ctx.fillStyle = "rgba(20,30,40,.72)";
     ctx.font = `700 ${clamp(r * 0.34, 13, 30)}px Georgia, serif`;
@@ -406,7 +436,16 @@ function drawStorm(ctx, { o, p }, s, pr) {
 
 // Rescued spirit birds fly in formation behind the ink bird.
 function drawFormation(ctx, s) {
-  const spots = [[-215, 96], [215, 96], [0, 168]];
+  if (s.rescued >= 2) {
+    ctx.save();
+    ctx.strokeStyle = `rgba(127,231,210,${0.34 + Math.sin(s.time * 3.2) * 0.12})`;
+    ctx.lineWidth = 5; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.ellipse(W / 2 - s.bank * 60, H * 0.6, 345, 178, 0, Math.PI * 1.08, Math.PI * 1.92);
+    ctx.stroke();
+    ctx.restore();
+  }
+  const spots = [[-228, 58], [228, 58], [0, 128]];
   for (let i = 0; i < s.rescued && i < 3; i++) {
     const [ox, oy] = spots[i];
     const x = W / 2 + ox + Math.sin(s.time * 2.2 + i * 2) * 9 - s.bank * 90;
@@ -483,6 +522,7 @@ function drawBird(ctx, s) {
   ctx.translate(cx, cy); ctx.rotate(s.bank * 0.55);
   const scale = 1 + s.flap * 0.04;
   ctx.scale(scale, scale);
+  const sweep = 1 - (s.surge ? 0.17 : 0) - clamp(-s.pitch, 0, 0.5) * 0.28;
   // tail ribbons
   for (const side of [-1, 0, 1]) {
     ctx.strokeStyle = side === 0 ? "#c93a2c" : "#2e7d86";
@@ -496,7 +536,7 @@ function drawBird(ctx, s) {
   for (const side of [-1, 1]) {
     for (let layer = 0; layer < 3; layer++) {
       const lift = wing * (120 - layer * 26) - layer * 13;
-      const span = 238 - layer * 34;
+      const span = (238 - layer * 34) * sweep;
       ctx.fillStyle = ["#22333f", "#31505c", "#4d7a80"][layer];
       ctx.beginPath();
       ctx.moveTo(side * 16, -6 + layer * 9);
@@ -513,7 +553,7 @@ function drawBird(ctx, s) {
     // brass wing struts
     ctx.strokeStyle = "#c9963c"; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.moveTo(side * 18, 2);
-    ctx.quadraticCurveTo(side * 130, -26 - wing * 90, side * 226, -2 - wing * 128); ctx.stroke();
+    ctx.quadraticCurveTo(side * 130 * sweep, -26 - wing * 90, side * 226 * sweep, -2 - wing * 128); ctx.stroke();
   }
   // body: lacquered hull with brass ribs
   const hull = ctx.createLinearGradient(0, -52, 0, 58);
@@ -568,10 +608,12 @@ function drawBird(ctx, s) {
 }
 
 function drawSpeedLines(ctx, s) {
-  ctx.strokeStyle = "rgba(255,243,207,.34)"; ctx.lineWidth = 2.4; ctx.lineCap = "round";
+  const intensity = clamp((s.speed - 58) / 46 + (s.surge ? 0.35 : 0), 0.15, 1);
+  ctx.strokeStyle = `rgba(255,243,207,${0.14 + intensity * 0.3})`;
+  ctx.lineWidth = 2.4; ctx.lineCap = "round";
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2 + Math.sin(s.time * 7 + i) * 0.1;
-    const r0 = 350 + (i % 3) * 55, r1 = r0 + 58;
+    const r0 = 350 + (i % 3) * 55, r1 = r0 + 34 + intensity * 62;
     ctx.beginPath();
     ctx.moveTo(W / 2 + Math.cos(a) * r0, H * 0.52 + Math.sin(a) * r0 * 0.62);
     ctx.lineTo(W / 2 + Math.cos(a) * r1, H * 0.52 + Math.sin(a) * r1 * 0.62);
@@ -579,12 +621,54 @@ function drawSpeedLines(ctx, s) {
   }
 }
 
+function drawRingFx(ctx, s) {
+  if (!s.ringFx) return;
+  const { kind, t, max } = s.ringFx;
+  const k = 1 - t / max; // 0 at judgement, 1 when faded
+  const cx = W / 2, cy = H * 0.46;
+  ctx.save();
+  if (kind === "miss" || kind === "graze") {
+    ctx.strokeStyle = kind === "miss" ? `rgba(190,198,205,${0.85 * (1 - k)})` : `rgba(255,220,150,${0.9 * (1 - k)})`;
+    ctx.lineWidth = 4; ctx.lineCap = "round";
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + 0.3;
+      const r0 = 46 + k * 150, r1 = r0 + 26 * (1 - k) + 8;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0 * 0.78);
+      ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1 * 0.78);
+      ctx.stroke();
+    }
+  } else {
+    const gold = kind === "perfect";
+    for (let i = 0; i < (gold ? 3 : 2); i++) {
+      const rr = 40 + k * (gold ? 300 : 210) - i * 34;
+      if (rr <= 8) continue;
+      ctx.strokeStyle = gold
+        ? `rgba(255,207,92,${(0.95 - i * 0.26) * (1 - k)})`
+        : `rgba(255,233,168,${(0.8 - i * 0.3) * (1 - k)})`;
+      ctx.lineWidth = (gold ? 9 : 6) - i * 2;
+      ctx.beginPath(); ctx.ellipse(cx, cy, rr, rr * 0.78, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (gold) { // ink droplets flung off a perfect thread
+      ctx.fillStyle = `rgba(46,90,102,${0.75 * (1 - k)})`;
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2 + k * 0.7;
+        const rr = 60 + k * 330;
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.78, 3.5 + (i % 3) * 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+}
+
 function drawVignette(ctx, s) {
   const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.95);
   g.addColorStop(0, "rgba(10,18,26,0)"); g.addColorStop(1, "rgba(10,18,26,.42)");
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   if (s.flash && s.flash.t > 0) {
-    const colours = { perfect: "255,207,92", ring: "255,207,92", lantern: "255,170,80", hit: "220,60,40", rescue: "190,240,220" };
+    const colours = { perfect: "255,207,92", ring: "255,207,92", graze: "255,220,150", miss: "150,160,175", lantern: "255,170,80", hit: "220,60,40", rescue: "190,240,220" };
     ctx.fillStyle = `rgba(${colours[s.flash.kind] || "255,255,255"},${s.flash.t * 0.22})`;
     ctx.fillRect(0, 0, W, H);
   }
@@ -642,16 +726,26 @@ function drawHud(ctx, s) {
   ctx.fillText("INKWING RESCUE", 176, 57);
   ctx.font = "14px Georgia, serif"; ctx.fillStyle = "rgba(255,240,214,.88)";
   ctx.fillText(MISSIONS[s.mission].goal, 42, 84);
-  ctx.fillText(`Score ${s.score}   Combo ×${s.combo}`, 42, 103);
+  ctx.fillText(`Score ${s.score}`, 42, 103);
+  const comboX = 42 + ctx.measureText(`Score ${s.score}   `).width;
+  const pop = 1 + (s.comboPop || 0) * 0.28;
+  ctx.font = `700 ${Math.round(15 * pop)}px Georgia, serif`;
+  ctx.fillStyle = s.combo >= 3 ? "#ffcf5c" : "rgba(255,240,214,.88)";
+  ctx.fillText(`Combo ×${s.combo}`, comboX, 103);
   // progress, top right
   panel(ctx, W - 300, 20, 278, 118);
   ctx.fillStyle = "#ffe9b8"; ctx.font = "700 19px Georgia, serif";
   ctx.fillText(`◎ Rings  ${s.ringsHit} / 12`, W - 278, 52);
-  ctx.fillStyle = "#ffb37a";
-  ctx.fillText(`🕊 灵鸟  ${s.rescued} / 3`, W - 278, 80);
-  bar(ctx, W - 278, 96, 150, "风能 WIND", s.windEnergy / 100, "#7fe7d2");
+  ctx.fillStyle = "#ffb37a"; ctx.font = "700 17px Georgia, 'Songti SC', serif";
+  const buff = ["", " · 挡侧风", " · 风墙护体", " · 集体冲刺"][s.rescued];
+  ctx.fillText(`灵鸟  ${s.rescued} / 3${buff}`, W - 278, 78);
+  if (s.windPulse > 0) {
+    ctx.strokeStyle = `rgba(127,231,210,${s.windPulse * 0.9})`; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.roundRect(W - 281, 99, 156, 13, 7); ctx.stroke();
+  }
+  bar(ctx, W - 278, 102, 150, "风能 WIND", s.windEnergy / 100, "#7fe7d2");
   ctx.fillStyle = "#7fe7d2"; ctx.font = "700 16px Georgia, serif";
-  ctx.fillText(String(Math.round(s.windEnergy)), W - 112, 108);
+  ctx.fillText(String(Math.round(s.windEnergy)), W - 112, 114);
   ctx.fillStyle = "rgba(255,240,214,.85)"; ctx.font = "15px Georgia, serif";
   const mm = String(Math.floor(s.time / 60)).padStart(2, "0");
   const ss = String(Math.floor(s.time % 60)).padStart(2, "0");
@@ -742,7 +836,8 @@ function drawHud(ctx, s) {
   if (s.time < 7 && s.state === "flying") {
     ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,243,207,.95)";
     ctx.font = "700 21px Georgia, serif";
-    ctx.fillText("Thread the gold rings · rescue lanterns · land on the sky-deck", W / 2, H - 168);
+    ctx.font = "700 20px Georgia, 'Songti SC', serif";
+    ctx.fillText("Mouse steer · W/S throttle · Shift surge — 穿环攒风能，救回灵鸟", W / 2, H - 168);
   }
 }
 
@@ -756,22 +851,23 @@ function banner(ctx, title, sub) {
 
 function drawDebrief(ctx, s) {
   ctx.fillStyle = "rgba(10,18,26,.45)"; ctx.fillRect(0, 0, W, H);
-  panel(ctx, W / 2 - 300, 150, 600, 330, 24);
+  panel(ctx, W / 2 - 300, 138, 600, 362, 24);
   ctx.textAlign = "center";
   ctx.fillStyle = "#ffcf5c"; ctx.font = "700 44px Georgia, 'Songti SC', serif";
-  ctx.fillText(s.state === "landed" ? "归航 · HOME AGAIN" : "坠墨 · INTO THE INK", W / 2, 222);
+  ctx.fillText(s.state === "landed" ? "归航 · HOME AGAIN" : "坠墨 · INTO THE INK", W / 2, 210);
   ctx.fillStyle = "#ffe9b8"; ctx.font = "700 25px Georgia, serif";
-  ctx.fillText(gradeSortie(s), W / 2, 266);
+  ctx.fillText(gradeSortie(s), W / 2, 254);
   ctx.font = "20px Georgia, serif"; ctx.fillStyle = "rgba(255,240,214,.92)";
   const lines = [
     `Score ${s.score}      Rings ${s.ringsHit}/12      灵鸟 ${s.rescued}/3`,
     `Best combo ×${s.bestCombo}      Hull ${Math.max(0, Math.round(s.hull))}%      Time ${Math.floor(s.time / 60)}:${String(Math.floor(s.time % 60)).padStart(2, "0")}`,
-    s.state === "landed"
-      ? (s.rescued === 3 ? "三只灵鸟随你冲出墨云 — 归巢。" : "还有灵鸟等你归航。")
-      : "Shake off the ink and fly again.",
+    `Perfect ${s.perfects || 0} · Graze ${s.grazes || 0} · Miss ${s.misses || 0} · Lanterns ${s.lanternsGot}`,
+    s.rescued === 3
+      ? "三只灵鸟随你冲出墨云 — 下一趟冲全 Perfect。"
+      : `再救 ${3 - s.rescued} 只灵鸟，解锁${s.rescued === 0 ? "编队挡侧风" : s.rescued === 1 ? "风墙护体" : "集体冲刺"}。`,
   ];
-  lines.forEach((line, i) => ctx.fillText(line, W / 2, 318 + i * 38));
+  lines.forEach((line, i) => ctx.fillText(line, W / 2, 300 + i * 38));
   ctx.fillStyle = "#ffcf5c"; ctx.font = "700 21px Georgia, serif";
-  ctx.fillText("R / Enter / click — fly again · 1/2/3 choose mission", W / 2, 452);
+  ctx.fillText("R / Enter / click — fly again · 1/2/3 choose mission", W / 2, 466);
   void lerp;
 }

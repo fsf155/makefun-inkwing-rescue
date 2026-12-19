@@ -68,3 +68,39 @@ was not read or reused. Local repository only; nothing submitted.
   no visual code changed this round except debrief restart text, which
   appears in no screenshot, so images stay truthful to the build.
 - Still not submitted; formal submission waits for owner approval.
+
+## GPT optimisation round (2026-12-19 ~21:25, owner approved; not submitted)
+- Core operation: bank/pitch response and pitch authority raised
+  (climb/dive/turn read as distinct inputs); speed widens the chase-view
+  focal length, wings sweep under surge/dive, speed lines scale with
+  velocity; a gentle flare within 2.5 m of the deck now captures the
+  landing (ground effect) instead of hovering above the runway.
+- Ring judging rebuilt in four tiers decided on the exact crossing
+  frame: PERFECT (centred, slow-mo beat + ink-ring burst + bell),
+  GOOD, GRAZE (edge scrape, combo survives, thin reward), MISS
+  (registered immediately, combo lost, guide advances — previously a
+  missed ring could stay the target). Target ring shows its dashed
+  perfect zone, centre dot and closing approach chevrons; combo pops,
+  wind bar pulses on gain; each tier has its own sound.
+- Rescue now changes the rest of the flight: formation slipstream
+  refills wind (0.35/s per bird), gusts are blunted up to 65%,
+  2+ birds halve storm damage, widen the wall gap by 35 m and weaken
+  the vortex pull, 3/3 makes Shift surge stronger and cheaper. HUD
+  names the active buff; debrief breaks down Perfect/Graze/Miss and
+  names the next unlock as the replay goal.
+- Visual: Act II/III violet storm grading, formation raised clear of
+  the instrument panel with a visible wind-wall shield arc at 2+ birds.
+- Evidence: `node --check` all modules pass; no network refs; unit
+  tests — all four ring tiers, gust shield (4.58 -> 1.60), storm
+  damage 93 vs 97 hull, gap-edge shield, wind refill, rescue gating;
+  autopilot ring-line lands 12/12 rings (12 perfect) in 90.4 s hull
+  93%, rescue-line rescues 3/3 and lands in 95.5 s (S grade);
+  missed-deck and time-cap guards still end the sortie.
+- Screenshots regenerated from the game's own staging presets
+  (now shared via `game/src/shots.js`) rendered with the same drawGame
+  code: 1280x720 JPEGs, each under 131 KiB; cover title clear of the
+  ring, shot 3 shows the perfect-thread ink burst + shield arc,
+  shot 4 inside par (1:28) with the full formation.
+- Still not submitted; formal submission waits for owner approval.
+  Transcripts must be re-bundled by the main agent before submitting
+  so this round's session is included.

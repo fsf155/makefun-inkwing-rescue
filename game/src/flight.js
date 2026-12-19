@@ -9,7 +9,9 @@ export function newSortie(mission = 0) {
     x: riverCenter(0), y: 118, z: -40, heading: 0, pitch: 0, bank: 0,
     speed: 46, throttle: 0.62, vy: 0, ink: 100, hull: 100,
     score: 0, combo: 0, bestCombo: 0, ringsHit: 0, lanternsGot: 0,
-    windEnergy: 30, rescued: 0, intro: 0, stage: 0, stormWarn: null,
+    perfects: 0, grazes: 0, misses: 0, ringFx: null,
+    windEnergy: 30, windPulse: 0, comboPop: 0, slowmo: 0,
+    rescued: 0, intro: 0, stage: 0, stormWarn: null,
     flap: 0, shake: 0, flash: null, message: "", messageT: 0, events: [], hitCooldown: 0,
     gust: 0, windX: 0, stallWarned: false, startedAt: 0,
   };
@@ -33,6 +35,12 @@ export function updateFlight(s, input, dt) {
   s.shake = Math.max(0, s.shake - dt * 2.4);
   s.hitCooldown = Math.max(0, s.hitCooldown - dt);
   s.flap = Math.max(0, s.flap - dt * 1.6);
+  s.windPulse = Math.max(0, s.windPulse - dt * 2.2);
+  s.comboPop = Math.max(0, s.comboPop - dt * 2.6);
+  if (s.ringFx) { s.ringFx.t -= dt; if (s.ringFx.t <= 0) s.ringFx = null; }
+  // Rescued spirit birds are not decoration: their formation slipstream
+  // slowly refills wind energy, so a rescue pays for the next one.
+  if (s.rescued > 0) s.windEnergy = clamp(s.windEnergy + dt * 0.35 * s.rescued, 0, 100);
 
   // --- pilot intent: mouse points the bird, keys trim and bank ---
   const keyBank = input.axis("KeyD") + input.axis("ArrowRight") - input.axis("KeyA") - input.axis("ArrowLeft");
@@ -40,9 +48,9 @@ export function updateFlight(s, input, dt) {
   const mouseBank = input.mouseSeen ? clamp(input.mouseX * 1.15, -1, 1) : 0;
   const mousePitch = input.mouseSeen ? clamp(-input.mouseY * 0.9, -1, 1) : 0;
   const bankTarget = clamp(keyBank !== 0 ? keyBank : mouseBank, -1, 1) * 0.95;
-  const pitchTarget = clamp(keyPitch !== 0 ? keyPitch : mousePitch, -1, 1) * 0.42;
-  s.bank += (bankTarget - s.bank) * Math.min(1, dt * 3.4);
-  s.pitch += (pitchTarget - s.pitch) * Math.min(1, dt * 2.8);
+  const pitchTarget = clamp(keyPitch !== 0 ? keyPitch : mousePitch, -1, 1) * 0.5;
+  s.bank += (bankTarget - s.bank) * Math.min(1, dt * 4.4);
+  s.pitch += (pitchTarget - s.pitch) * Math.min(1, dt * 3.8);
 
   if (input.axis("KeyW")) s.throttle = clamp(s.throttle + dt * 0.55, 0, 1);
   if (input.axis("KeyS")) s.throttle = clamp(s.throttle - dt * 0.55, 0, 1);
@@ -52,7 +60,8 @@ export function updateFlight(s, input, dt) {
   }
 
   // --- airspeed: thrust against drag, gravity along the flight path ---
-  const thrust = s.throttle * 34 + (surge ? 17 : 0);
+  // A full 3/3 formation surges together: stronger boost, same key.
+  const thrust = s.throttle * 34 + (surge ? 17 + (s.rescued === 3 ? 7 : 0) : 0);
   const drag = 0.0042 * s.speed * s.speed + Math.abs(s.bank) * 2.2;
   s.speed = clamp(s.speed + (thrust - drag - Math.sin(s.pitch) * 26) * dt, 9, 96);
   const stalled = s.speed < 24;
@@ -61,7 +70,9 @@ export function updateFlight(s, input, dt) {
 
   // --- turn: banked lift, weaker when slow; gusts shove the bird sideways ---
   s.gust = Math.sin(s.time * 0.37) * Math.sin(s.time * 0.11 + 2) * (s.mission === 1 ? 1 : 0.55);
-  s.windX = s.gust * 7;
+  // Formation shield: each rescued bird blunts crosswind gusts, so the
+  // Act II/III storms are measurably easier with birds in formation.
+  s.windX = s.gust * 7 * (1 - Math.min(0.65, s.rescued * 0.22));
   s.heading = wrapAngle(s.heading + (Math.tan(s.bank) * 9.8 / Math.max(18, s.speed)) * dt * 2.1);
   const climb = Math.sin(s.pitch) * s.speed * (stalled ? 0.25 : 1) - (stalled ? 9 : 1.6);
   s.vy += (climb - s.vy) * Math.min(1, dt * 2.2);
@@ -73,7 +84,7 @@ export function updateFlight(s, input, dt) {
   s.y = Math.min(s.y, 340);
 
   // --- ink burns with throttle; an empty tank glides, then sinks ---
-  s.ink = clamp(s.ink - dt * (0.4 + s.throttle * 1.05 + (surge ? 2.2 : 0)), 0, 100);
+  s.ink = clamp(s.ink - dt * (0.4 + s.throttle * 1.05 + (surge ? (s.rescued === 3 ? 1.4 : 2.2) : 0)), 0, 100);
   if (s.ink <= 0) { s.throttle = 0; if (s.speed < 20) s.vy -= dt * 6; }
 
   judgeRings(s, prevX, prevY, prevZ);
@@ -105,30 +116,49 @@ export function updateFlight(s, input, dt) {
 
 function say(s, text) { s.message = text; s.messageT = 2.6; }
 
+// Ring judging is decided on the exact crossing frame (interpolated
+// position in the ring plane) in four tiers the player can feel:
+// PERFECT (centred) > GOOD > GRAZE (edge, combo survives) > MISS
+// (combo lost). A miss is registered immediately so the guide always
+// moves on to the next ring.
 function judgeRings(s, px, py, pz) {
   const ring = nextRing(s);
   if (!ring) return;
-  const crossed = (pz - ring.z) * (s.z - ring.z) <= 0 && Math.abs(s.z - ring.z) < 60;
-  if (crossed && s.z >= ring.z - 2) {
-    const t = (ring.z - pz) / Math.max(0.001, s.z - pz);
-    const cx = px + (s.x - px) * clamp(t, 0, 1);
-    const cy = py + (s.y - py) * clamp(t, 0, 1);
-    const off = Math.hypot(cx - ring.x, cy - ring.y);
-    if (off <= ring.r) {
-      ring.done = true; s.ringsHit++; s.combo++; s.bestCombo = Math.max(s.bestCombo, s.combo);
-      const centred = off < ring.r * 0.38;
-      const pts = (centred ? 300 : 180) + s.combo * 25 + Math.round(s.speed);
-      s.score += pts; s.ink = clamp(s.ink + 5, 0, 100);
-      s.windEnergy = clamp(s.windEnergy + (centred ? 25 : 15) + Math.min(15, s.combo * 5), 0, 100);
-      s.flash = { kind: centred ? "perfect" : "ring", t: 0.9 };
-      say(s, centred ? `PERFECT THREAD +${pts}` : `Ring ${s.ringsHit}/12  +${pts}`);
-      s.events.push("ring");
-    } else if (s.z > ring.z + 30) {
-      ring.missed = true; s.combo = 0;
-      say(s, "Ring missed — the valley forgives, once");
-      s.events.push("miss");
-    }
+  const crossed = (pz - ring.z) * (s.z - ring.z) <= 0 && s.z >= ring.z && pz < ring.z + 60;
+  if (!crossed) return;
+  const t = (ring.z - pz) / Math.max(0.001, s.z - pz);
+  const cx = px + (s.x - px) * clamp(t, 0, 1);
+  const cy = py + (s.y - py) * clamp(t, 0, 1);
+  const off = Math.hypot(cx - ring.x, cy - ring.y);
+  const fx = (kind) => { s.ringFx = { kind, t: 0.95, max: 0.95 }; s.windPulse = 1; s.comboPop = 1; };
+  if (off > ring.r) {
+    ring.missed = true; s.misses++; s.combo = 0;
+    s.flash = { kind: "miss", t: 0.55 }; fx("miss");
+    say(s, `MISS — ring ${ring.id + 1} gone, combo lost`);
+    s.events.push("miss");
+    return;
   }
+  ring.done = true; s.ringsHit++;
+  const tier = off < ring.r * 0.38 ? "perfect" : off < ring.r * 0.78 ? "good" : "graze";
+  if (tier === "graze") {
+    s.grazes++; // edge scrape: combo survives, reward is thin
+    const pts = 120 + s.combo * 10 + Math.round(s.speed * 0.5);
+    s.score += pts; s.ink = clamp(s.ink + 2, 0, 100);
+    s.windEnergy = clamp(s.windEnergy + 8 + Math.min(8, s.combo * 2), 0, 100);
+    s.flash = { kind: "graze", t: 0.6 }; fx("graze");
+    say(s, `GRAZE — edge of ring ${ring.id + 1}  +${pts}`);
+    s.events.push("graze");
+    return;
+  }
+  s.combo++; s.bestCombo = Math.max(s.bestCombo, s.combo);
+  const perfect = tier === "perfect";
+  if (perfect) { s.perfects++; s.slowmo = 0.22; s.shake = Math.max(s.shake, 0.32); }
+  const pts = (perfect ? 300 : 200) + s.combo * 25 + Math.round(s.speed);
+  s.score += pts; s.ink = clamp(s.ink + 5, 0, 100);
+  s.windEnergy = clamp(s.windEnergy + (perfect ? 25 : 15) + Math.min(15, s.combo * 5), 0, 100);
+  s.flash = { kind: perfect ? "perfect" : "ring", t: 0.9 }; fx(tier);
+  say(s, perfect ? `PERFECT ×${s.combo}  +${pts}` : `GOOD THREAD ×${s.combo}  +${pts}`);
+  s.events.push(perfect ? "perfect" : "ring");
 }
 
 function gatherLanterns(s) {
@@ -184,8 +214,8 @@ function rescueBirds(s, dt) {
         b.rescued = true; s.rescued++;
         s.windEnergy -= 30; s.score += 500;
         s.hull = clamp(s.hull + 8, 0, 100);
-        s.flash = { kind: "rescue", t: 1.1 };
-        say(s, `灵鸟获救 ${s.rescued}/3 — 编队跟随  +500`);
+        s.flash = { kind: "rescue", t: 1.1 }; s.windPulse = 1;
+        say(s, `灵鸟获救 ${s.rescued}/3 +500 — ${["编队挡侧风，阵风减弱", "风墙护体，风暴伤害减半", "三鸟齐飞，Shift 集体冲刺"][s.rescued - 1]}`);
         s.events.push("rescue");
       }
     } else b.hold = Math.max(0, b.hold - dt * 2);
@@ -209,24 +239,25 @@ function stormFronts(s, prevZ, dt) {
       }
     }
     if (st.kind === "vortex" && Math.abs(s.z - st.z) < 260) {
-      const pull = 26 * dt * (1 - Math.abs(s.z - st.z) / 260);
+      const pull = 26 * dt * (1 - Math.abs(s.z - st.z) / 260) * (1 - s.rescued * 0.18);
       s.x += Math.sign(st.x - s.x) * pull;
       s.y += Math.sign(st.y - s.y) * pull * 0.35;
       s.shake = Math.max(s.shake, 0.25);
     }
     if (prevZ < st.z && s.z >= st.z) {
       st.passed = true;
+      const shielded = s.rescued >= 2;
       const clean = st.kind === "wall"
-        ? Math.abs(s.x - st.gapX) < st.gapR
-        : Math.hypot(s.x - st.x, s.y - st.y) > 70;
+        ? Math.abs(s.x - st.gapX) < st.gapR + (shielded ? 35 : 0)
+        : Math.hypot(s.x - st.x, s.y - st.y) > 70 - (shielded ? 25 : 0);
       if (clean) {
         s.score += 250; s.windEnergy = clamp(s.windEnergy + 20, 0, 100);
         say(s, "穿过风暴 +250 · 顺风 +20 风能");
         s.events.push("ring");
       } else if (s.hitCooldown <= 0) {
-        s.hull -= 7; s.combo = 0; s.shake = 1; s.hitCooldown = 1.4;
+        s.hull -= shielded ? 3 : 7; s.combo = 0; s.shake = 1; s.hitCooldown = 1.4;
         s.flash = { kind: "hit", t: 0.7 };
-        say(s, "被风暴撕了一下 — 船体受损");
+        say(s, shielded ? "编队风墙挡下大半风暴 — 船体轻伤" : "被风暴撕了一下 — 船体受损");
         s.events.push("thud");
         if (s.hull <= 0) s.state = "crashed";
       }
@@ -252,7 +283,9 @@ function hitPillars(s) {
 function touchGround(s, surge) {
   const deck = s.course.deck;
   const overDeck = Math.abs(s.x - deck.x) < deck.width / 2 && s.z > deck.z - deck.length / 2 && s.z < deck.z + deck.length / 2;
-  const ground = overDeck ? deck.y : terrainHeight(s.x, s.z) + 4;
+  // Ground effect over the deck: a gentle flare within 2.5 m captures
+  // the landing instead of hovering a feather above the runway.
+  const ground = overDeck ? deck.y + 2.5 : terrainHeight(s.x, s.z) + 4;
   if (s.y > ground) return;
   if (overDeck && s.vy > -20 && Math.abs(s.bank) < 0.9 && s.speed < 78) {
     s.y = deck.y; s.state = "landed";
