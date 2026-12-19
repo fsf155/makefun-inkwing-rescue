@@ -48,3 +48,23 @@ was not read or reused. Local repository only; nothing submitted.
   the owner's explicit approval. Deadline 2026-12-20 20:00 Beijing;
   submission package to be ready by 18:30 that day.
 - Human play-test on desktop Chrome still wanted (feel of mouse steering).
+
+## GPT audit round (2026-12-19 ~21:10, owner said 优化一下; not submitted)
+- Complete-flow guard: flying 900 m past the sky-deck or reaching 240 s
+  now ends the sortie with a debrief (previously a missed landing could
+  fly forever). Deck-approach hint fires once at 950 m out.
+- Rescue loop legibility: once-only early warning 750 m before each
+  spirit bird (cost / thread a ring first if wind < 30).
+- Quick restart: debrief accepts R, Enter, or click (never mid-flight).
+- Evidence (node simulation of the real flight model): ring autopilot
+  landed 12/12 in 90.7 s with storm warning fired; rescue gating
+  wind 10 blocked / wind 50 rescued and deducted 30; storm wall gap
+  +250 hull 100 vs bad line hull 93; missed-deck and 240 s guards both
+  end the sortie. `node --check` all modules pass; game/ has zero
+  network references; local HTTP serve returns 200 for index + modules
+  (offline-static). Dossier regenerates at ~706 KB.
+- Screenshots: unchanged 4 real renders of the game code via ?shot=N
+  staging (1280×720, each <130 KiB, hashes recorded in session);
+  no visual code changed this round except debrief restart text, which
+  appears in no screenshot, so images stay truthful to the build.
+- Still not submitted; formal submission waits for owner approval.

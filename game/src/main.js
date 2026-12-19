@@ -73,13 +73,21 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (input.consume("KeyR")) restart();
+  // Quick restart from the debrief: Enter or a click, so a finished or
+  // failed sortie is one gesture from flying again (never mid-flight).
+  const pointerPressed = input.consume("Pointer");
+  if (sortie.state === "landed" || sortie.state === "crashed") {
+    if (input.consume("Enter") || pointerPressed) restart();
+  } else {
+    input.consume("Enter");
+  }
   if (input.consume("Digit1")) restart(0);
   if (input.consume("Digit2")) restart(1);
   if (input.consume("Digit3")) restart(2);
   if (input.consume("KeyP") && (sortie.state === "flying" || sortie.state === "paused")) {
     sortie.state = sortie.state === "paused" ? "flying" : "paused";
   }
-  if (input.consume("Pointer") || input.keys.size > 0) audio.unlock();
+  if (pointerPressed || input.keys.size > 0) audio.unlock();
   if (sortie.state === "flying" && !(shot >= 1 && shot <= 4)) {
     accumulator += dt;
     while (accumulator >= 1 / 120) {

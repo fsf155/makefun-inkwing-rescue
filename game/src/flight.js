@@ -82,6 +82,23 @@ export function updateFlight(s, input, dt) {
   stormFronts(s, prevZ, dt);
   hitPillars(s);
   touchGround(s, surge);
+  if (s.state === "flying" && !s.deckHinted && s.course.deck.z - s.z < 950 && s.course.deck.z - s.z > 0) {
+    s.deckHinted = true;
+    say(s, "天空甲板在前方 — 减速、对准跑道降落");
+    s.events.push("stage");
+  }
+  // Complete-flow guard: a sortie always ends. Flying far past the deck
+  // (missed landing) or circling until the ink-wind dies closes the run
+  // with a debrief instead of leaving the player in an endless valley.
+  if (s.state === "flying" && s.z > s.course.deck.z + 900) {
+    s.state = "crashed"; s.shake = 1;
+    say(s, "飞过天空甲板 — 错过归航");
+    s.events.push("thud");
+  } else if (s.state === "flying" && s.time >= 240) {
+    s.state = "crashed"; s.shake = 1;
+    say(s, "墨尽风停 — 这趟航程到此为止");
+    s.events.push("thud");
+  }
   s.surge = !!surge;
   s.stalled = stalled;
 }
@@ -143,11 +160,19 @@ function updateStage(s) {
   }
 }
 
-// Rescue: hold close to a trapped spirit bird for 0.8 s. Costs 30 wind
+// Rescue: hold close to a trapped spirit bird for 0.55 s. Costs 30 wind
 // energy; the bird then flies in formation behind you for the sortie.
 function rescueBirds(s, dt) {
   for (const b of s.course.spiritBirds) {
     if (b.rescued) continue;
+    // Early, once-only heads-up so the player can thread a ring for wind
+    // before reaching the bird, instead of learning the cost too late.
+    if (!b.warned && b.z - s.z > 0 && b.z - s.z < 750) {
+      b.warned = true;
+      if (s.messageT <= 0) say(s, s.windEnergy >= 30
+        ? "前方灵鸟 — 靠近停留救援（30 风能）"
+        : "前方灵鸟需要 30 风能 — 先穿金环攒风能");
+    }
     const d = Math.hypot(b.x - s.x, b.y - s.y, b.z - s.z);
     if (d < 102) {
       if (s.windEnergy < 30) {

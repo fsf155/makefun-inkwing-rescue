@@ -772,6 +772,6 @@ function drawDebrief(ctx, s) {
   ];
   lines.forEach((line, i) => ctx.fillText(line, W / 2, 318 + i * 38));
   ctx.fillStyle = "#ffcf5c"; ctx.font = "700 21px Georgia, serif";
-  ctx.fillText("Press R for another sortie · 1/2/3 choose mission", W / 2, 452);
+  ctx.fillText("R / Enter / click — fly again · 1/2/3 choose mission", W / 2, 452);
   void lerp;
 }
