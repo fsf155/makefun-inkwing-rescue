@@ -1,9 +1,14 @@
 # Inkwing Rescue — 墨海御风
 
 A complete, original flight game for desktop Chrome: pilot a mechanical ink
-bird down a lantern-lit river valley at dusk. Thread twelve gold rescue
-rings, gather drifting lanterns, dodge storm pillars, manage throttle, ink
-and hull, then land on the sky-deck runway.
+bird down a lantern-lit river valley at dusk. The sortie opens with an
+ink-break title tear, then runs three acts over a 90-second par —
+墨海初航, 风暴穿行, 归巢冲刺. Threading gold rings earns wind energy;
+spend 30 to rescue each of three trapped spirit birds, who then fly in
+formation behind you. A crosswind storm wall (thread the gold gap) and an
+ink vortex warn ~650 m out with red-violet ink and a banner. Gather
+lanterns, dodge storm pillars, manage throttle, ink and hull, then land
+on the sky-deck runway.
 
 ## Play
 

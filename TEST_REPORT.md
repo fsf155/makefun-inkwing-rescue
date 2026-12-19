@@ -21,6 +21,28 @@ was not read or reused. Local repository only; nothing submitted.
 - Ink burn retuned twice: empty tank at 52 s was too harsh, then too lax.
 - Near pillars fade so they never blind the pilot; title overlap fixed.
 
+## GPT-advice round (2026-12-19 ~20:30, owner approved editing/testing)
+- Opening ink-break: 4.5 s black-ink veil torn open by brush strokes,
+  title 墨海御风 dissolving; controllable underneath, any key hurries it.
+- Ring → wind → rescue loop: rings +15 wind (perfect +25, combo bonus),
+  rescue costs 30, hold close 0.55 s; three spirit birds join a visible
+  formation; HUD shows 灵鸟 x/3 and the wind bar; rescue bell audio.
+- Storm warning: crosswind wall with gold gap (Act II) and ink vortex
+  (Act III) render from ~1.5 km, banner + low warning tone from 680 m;
+  clean line +250/+20 wind, bad line −7 hull and combo reset.
+- 90-second three acts by progress (墨海初航/风暴穿行/归巢冲刺),
+  stage label + par clock in HUD, soft time bonus, S grade needs 3/3.
+- Evidence: `node --check` all modules pass; no network refs; headless
+  simulation — ring-only autopilot lands 12/12 in 87.9 s, waypoint
+  autopilot rescues 3/3 and lands in 95.7 s (S grade, hull 68%);
+  rescue gating unit-checked (blocked <30 wind, succeeds at 50);
+  canvas-stub render pass over intro/wall/vortex/spirit/formation/
+  debrief states, zero errors.
+- Screenshots regenerated 2026-12-19 ~21:05 Beijing from the game's own
+  `?shot=1..4` staging (Canvas2D render of the same drawGame code,
+  1280x720 JPEG <128 KiB each); cover shows ink-break title, shot 2 the
+  storm-wall warning + 1/3 spirit birds, shot 4 the 3/3 formation.
+
 ## Not yet done
 - No GitHub repository, no submission, no entry signature — all wait for
   the owner's explicit approval. Deadline 2026-12-20 20:00 Beijing;

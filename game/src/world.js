@@ -63,8 +63,23 @@ export function buildCourse() {
     trees.push({ x, z, s: 0.7 + rnd() * 1.1, tone: rnd() });
   }
   const deckZ = 420 + 12 * 430 + 260;
+  // Three trapped spirit birds, one per act. Rescue costs wind energy
+  // earned by threading rings, so rings, storm and rescue are one loop.
+  const spiritBirds = [3, 7, 11].map((ringIdx, i) => {
+    const r = rings[ringIdx];
+    return {
+      id: i, x: r.x + (i % 2 ? -46 : 46), y: r.y + 12, z: r.z + 190,
+      rescued: false, hold: 0, phase: i * 2.1,
+    };
+  });
+  // Two readable storm fronts: a crosswind wall with one safe gap in
+  // Act II, an ink vortex that pulls the bird off line in Act III.
+  const storms = [
+    { kind: "wall", z: 2050, gapX: riverCenter(2050) - 60, gapR: 95, passed: false, warned: false },
+    { kind: "vortex", z: 4050, x: riverCenter(4050) + 40, y: 125, r: 210, passed: false, warned: false },
+  ];
   return {
-    rings, lanterns, pillars, villages, trees,
+    rings, lanterns, pillars, villages, trees, spiritBirds, storms,
     deck: { x: riverCenter(deckZ), z: deckZ, y: 92, length: 500, width: 88 },
     length: deckZ + 500,
   };
