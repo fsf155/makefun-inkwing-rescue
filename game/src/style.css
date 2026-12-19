@@ -1,0 +1,11 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #101820; overflow: hidden; }
+body { display: grid; place-items: center; font-family: Georgia, "Songti SC", serif; }
+#stage { position: relative; width: min(100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9; }
+#sky { display: block; width: 100%; height: 100%; background: #f2dfba; cursor: crosshair; }
+#hint {
+  position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%);
+  padding: 3px 14px; border-radius: 999px; white-space: nowrap;
+  color: #ffe9b8; background: rgba(16, 24, 32, .55);
+  font-size: clamp(10px, 1.25vw, 15px); letter-spacing: .04em; pointer-events: none;
+}
